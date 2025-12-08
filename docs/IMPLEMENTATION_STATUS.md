@@ -1,97 +1,50 @@
-# TAKA PLATFORM — Implementation Status
+# TAKA PLATFORM — Implementation Status (Dec 8, 2025)
 
-## 1. TECH STACK
-- Next.js 15 (App Router): ✅ `package.json` pins `next@15.0.0` and layouts like `app/(tenant)/layout.tsx` use App Router route groups with server components.
-- TypeScript + React 18: ✅ `tsconfig.json` enforces strict TS and UI files import `react@18.3.1` (e.g. `app/(tenant)/dashboard/page.tsx`).
-- Prisma + PostgreSQL (Supabase-compatible): ✅ The full data model is in `prisma/schema.prisma`, and `lib/db/index.ts` exposes a Prisma client hooked to `DATABASE_URL`.
-- Supabase Auth: ❌ Authentication relies on custom bcrypt + JOSE JWT cookies (`app/api/auth/login/route.ts`, `lib/auth/session.ts`); there is no Supabase Auth, magic-link, or CAPTCHA integration.
-- Zod validation: ✅ Request bodies are validated with Zod in `app/api/auth/login/route.ts`, `app/api/events/route.ts`, `app/api/events/[eventId]/participants/route.ts`, and `app/api/public/events/[tenantSlug]/[eventSlug]/register/route.ts`.
-- tRPC/server actions: ❌ All backend logic is implemented as REST-style handlers wrapped with `withTenantRoute`; no tRPC routers or Server Actions exist.
-- Tailwind + shadcn/ui: ✅ `tailwind.config.ts` plus `components/ui/*` power the UI across `app/(public)` and `app/(tenant)` routes.
-- Stripe integration: 🟡 B2C checkout + webhook flow is live (`lib/payments/checkout.ts`, `app/api/public/events/.../register/route.ts`, `app/api/payments/stripe/webhook/route.ts`), but B2B invoicing/refunds from the spec are absent.
-- AI module: ❌ There are no OpenAI/GPT helpers or AI-driven features in the repo.
+_Status icons: ✅ fully implemented, 🟡 partially implemented, ❌ not implemented._
 
-## 2. MULTI-TENANT ARCHITECTURE
-- `tenantId` on data models: ✅ Every Prisma model carries a `tenantId` plus indexes (`prisma/schema.prisma`), matching the isolation requirement.
-- Request scoping/enforcement: 🟡 Existing APIs run through `withTenantRoute` (`lib/tenants/index.ts`) and `middleware.ts` enforces tenant context, but entire spec areas (B2B, analytics, forms, landing builder) still lack routes.
-- Tenant provisioning flow: 🟡 `app/api/auth/register-tenant/route.ts` creates a tenant, default settings, and an admin user, yet it does not provision landing pages, Supabase Storage buckets, or welcome emails.
-- Superadmin bypass: 🟡 `/superadmin` is role-gated via `middleware.ts` and `(superadmin)/layout.tsx`, but `app/(superadmin)/home/page.tsx` is only a placeholder with no tenant management or impersonation capabilities.
+## Auth — 🟡
+- ✅ Tenant onboarding + session cookies work via `app/api/auth/register-tenant/route.ts`, `app/api/auth/login/route.ts`, `lib/auth/session.ts`, and `middleware.ts`, so admins can create tenants, log in, and access `(tenant)` routes with signed JWT cookies.
+- ⚠️ Spec-mandated Supabase Auth, magic links, and CAPTCHA/rate limiting are missing—`app/api/auth/register-tenant/route.ts` and `app/api/auth/login/route.ts` rely on custom bcrypt logic with no bot protection, and no code integrates Supabase Auth.
 
-## 3. DATABASE SCHEMA — TABLES
-- Tenants: ✅ Auth endpoints and public event lookups (`app/api/auth/register-tenant/route.ts`, `lib/events/public.ts`) read/write tenant records.
-- Users: ✅ Login/session routes (`app/api/auth/login/route.ts`, `app/api/auth/me/route.ts`) manipulate users tied to tenants, though no UI for secondary users exists yet.
-- EventTypes: 🟡 Schema exists and APIs validate `eventTypeId` (`app/api/events/[eventId]/route.ts`), but there is no CRUD/UI for event types.
-- Events: ✅ Tenant-scoped APIs (`app/api/events/*.ts`) and UI flows (`app/(tenant)/events/*`, `app/(public)/t/[tenantSlug]/e/[eventSlug]/page.tsx`) handle creation, editing, and listing.
-- EventParticipants (B2C): 🟡 Private (`app/api/events/[eventId]/participants/route.ts`) and public (`app/api/public/events/.../register/route.ts`) flows create participants and enforce capacity, yet consent capture, manual/cash states, and reminders are missing.
-- GlobalExpenses: 🟡 Table exists in Prisma, but no code reads or writes it.
-- EventExpenses: 🟡 Schema only; no expense CRUD or analytics.
-- B2BLeads: 🟡 Defined in `prisma/schema.prisma` but unused—no APIs or components touch it.
-- B2BDeals: 🟡 Schema only; no status progression or linkage to invoices.
-- B2BInvoices: 🟡 Table exists, yet no invoice generation, PDF storage, or email logs outside Prisma.
-- ContactForms: 🟡 `ContactForm` + `ContactFormField` models exist with no form builder or embed endpoints.
-- Leads (from contact forms): 🟡 The `Lead` table is never written to—no ingestion endpoint.
-- ConsentTemplates: 🟡 Schema exists, but there is no template CRUD.
-- Consents: 🟡 No flow records consent snapshots despite the Prisma model.
-- LandingPages: 🟡 Tables exist and participants can reference `registeredFromLandingId`, but no landing builder reads or writes these tables.
-- LandingBlocks: 🟡 Schema only; no drag/drop block management.
-- LandingVersions: 🟡 No publish/versioning logic saves snapshots.
-- Analytics Events (PageViews & ConversionEvents): 🟡 Prisma models exist but nothing tracks or surfaces analytics data.
+## Events — 🟡
+- ✅ Tenant CRUD + validation exist: `app/api/events/route.ts`, `app/api/events/[eventId]/route.ts`, and `lib/events/pricing.ts`/`lib/events/rules.ts` enforce pricing rules, while `app/(tenant)/events/*` and `app/(public)/t/[tenantSlug]/e/[eventSlug]/page.tsx` handle editing and public display.
+- ✅ Participant flows cover private + public contexts: `app/api/events/[eventId]/participants/route.ts`, `app/api/public/events/[tenantSlug]/[eventSlug]/register/route.ts`, and `app/api/contact/b2c/*` keep capacity in sync and start Stripe checkout through `lib/payments/checkout.ts`.
+- ⚠️ Manual/cash registrations, consent emailing, reminder automation, and guide logistics are absent—the participant APIs always set `paymentType` to `ONLINE`, never send emails, and no background jobs exist for reminders or consent links.
 
-## 4. AUTHENTICATION
-- Supabase Auth email/password: ❌ Custom bcrypt + JWT cookies back login (`app/api/auth/login/route.ts`); Supabase Auth, magic links, and CAPTCHA are untouched.
-- Session handling & tenant scoping: ✅ `middleware.ts`, `(tenant)/layout.tsx`, and `withTenantRoute` ensure every protected route has a valid session + tenant.
-- CAPTCHA for tenant registration: ❌ `app/api/auth/register-tenant/route.ts` accepts JSON without CAPTCHA or throttling.
-- Tenant assignment: ✅ Registering a tenant creates both the tenant and admin user, and session payloads include `tenantId`, which downstream layouts/routes enforce.
+## B2B — 🟡
+- ✅ Landing builder exposes a configurable B2B mode: `app/(tenant)/landings/[landingId]/_components/block-card.tsx` plus `app/api/landings/[landingId]/blocks/[blockId]/route.ts` let tenants toggle company fields/hike-type dropdowns, and the public toggle lives in `app/(public)/[tenantSlug]/go/[landingSlug]/_components/contact-form-block.tsx`.
+- ✅ Autosave/submit endpoints `app/api/contact/b2b/autosave/route.ts` and `app/api/contact/b2b/submit/route.ts` persist `B2BLead` rows and capture marketing consent with `lib/contact/consent.ts`.
+- ❌ The remaining lifecycle (B2B deals, invoices, PDF/email generation) is not implemented—no route or UI references `B2BDeal`/`B2BInvoice` outside `prisma/schema.prisma`.
 
-## 5. EVENT MANAGEMENT LOGIC
-- Event CRUD & pricing validation: ✅ `app/api/events/*.ts` use Zod plus `lib/events/rules.ts`, and `app/(tenant)/events/_components/event-form.tsx` edits visibility, pricing, scheduling, and guides.
-- Participant management: 🟡 Private participant APIs and the public registration form enforce capacity and pricing, but manual cash paths, consent emails, and reminder automation are missing.
-- Publishing rules: 🟡 `Event.visibility` is stored, yet there is no workflow tying it to landing pages or applying early-bird/publish policies.
-- Reminders/consent emailing: ❌ No email service, consent link generation, or reminder jobs exist.
+## Contact Forms — 🟡
+- ✅ The unified landing contact block (`app/(public)/[tenantSlug]/go/[landingSlug]/_components/contact-form-block.tsx`) uses autosave + submit handlers in `app/api/contact/b2c/*` and `app/api/contact/b2b/*`, recalculates pricing, and stores consent snapshots via `lib/contact/consent.ts`.
+- ✅ Tenant-specific copy + configuration can be edited through `app/(tenant)/settings/_components/contact-form-copy-form.tsx`, `app/api/tenant/contact-copy/route.ts`, and the block editor at `app/(tenant)/landings/[landingId]/_components/block-card.tsx`.
+- ⚠️ The standalone `ContactForm` / `ContactFormField` / `Lead` models remain unused, and there is no `/embed/form/{formId}` route, so reusable/embeddable forms from the spec are not available.
 
-## 6. B2B FLOW
-- Leads → Deals → Invoices: ❌ Outside of Prisma schemas, there are no endpoints, UIs, PDF generators, or email senders implementing the B2B lifecycle.
+## Landing Builder — 🟡
+- ✅ Tenants can create/edit/delete landings in `app/(tenant)/landings/page.tsx` and `app/(tenant)/landings/[landingId]/page.tsx`, the APIs in `app/api/landings/[landingId]/*` mutate blocks, and the public renderer `app/(public)/[tenantSlug]/go/[landingSlug]/page.tsx` outputs hero/gallery/FAQ/contact blocks with visibility controls.
+- ⚠️ Versioning/publish workflows are incomplete: although `LandingVersion` and `publishedVersionId` exist in `prisma/schema.prisma`, no code records snapshots or updates `publishedVersionId`, and publishing only toggles `status`.
+- ⚠️ The spec’s ISR/SSG expectations are unmet—the public landing route declares `runtime = "nodejs"` and queries Prisma on every request, and no `revalidatePath`/ISR hooks fire after edits.
 
-## 7. CONTACT FORMS
-- Form builder & embeddable mode: ❌ No API or UI manages contact forms, dynamic fields, submissions, or `/embed/form/{formId}` rendering.
+## Payments — 🟡
+- ✅ Stripe checkout is wired for B2C: `app/api/public/events/[tenantSlug]/[eventSlug]/register/route.ts`, `app/api/contact/b2c/submit/route.ts`, and `app/api/events/[eventId]/participants/[participantId]/checkout/route.ts` create sessions through `lib/payments/checkout.ts`, while `app/api/payments/stripe/webhook/route.ts` marks participants paid and issues receipts via `lib/payments/receipts.ts`.
+- ✅ Tenants can switch between `STRIPE` and `MANUAL` modes using `app/(tenant)/settings/_components/payment-mode-form.tsx` plus `app/api/tenant/payment-mode/route.ts`, which changes how the B2C contact submit handler responds.
+- ⚠️ B2B invoices, PDF generation, payouts, refunds, and manual cash reconciliation are missing—`B2BInvoice` is unused, and manual mode only returns `{ status: 'submitted' }` without bookkeeping.
 
-## 8. LANDING BUILDER
-- Blocks, versioning, publish: ❌ Public pages (`app/(public)/t/[tenantSlug]/e/[eventSlug]/page.tsx`) render events directly; there is no landing builder UI, block CRUD, ISR, or publish-trigger revalidation tied to `LandingPages`/`LandingBlocks`.
+## Analytics — 🟡
+- ✅ A lightweight dashboard exists: `app/api/dashboard/summary/route.ts` aggregates participants, receipts, and upcoming events, and `app/(tenant)/dashboard/page.tsx` renders cards plus latest participants.
+- ⚠️ Page views, conversion funnels, expenses, CAC, and tenant-level revenue breakdowns are not implemented—no code writes to `PageView`, `ConversionEvent`, `GlobalExpense`, or `EventExpense` despite those models living in `prisma/schema.prisma`.
 
-## 9. PAYMENT LOGIC
-- Stripe Checkout for B2C: ✅ Registrations create checkout sessions via `lib/payments/checkout.ts`, and `app/api/payments/stripe/webhook/route.ts` marks payments paid while calling `ensureB2CReceipt`.
-- Group/early-bird pricing: ✅ `lib/events/pricing.ts` applies EARLY_BIRD/GROUP/SINGLE strategies for both tenant and public registration flows.
-- B2B invoices & PDFs: ❌ No code creates `B2BInvoice` rows, renders PDFs, or sends invoice emails.
-- Manual/cash payments + consent links: ❌ Participant APIs always assume online payments; there are no manual payment statuses or consent-link workflows.
+## Superadmin — ❌
+- `middleware.ts` enforces SUPERADMIN-only routes, but `app/(superadmin)/home/page.tsx` is just a placeholder; there is no tenant list, impersonation, suspension/reactivation UI, or platform analytics.
 
-## 10. ANALYTICS
-- Revenue/expense dashboards: 🟡 `app/api/dashboard/summary/route.ts` aggregates receipts, participants, and upcoming events for `app/(tenant)/dashboard/page.tsx`, but expenses and analytics tables remain unused.
-- Funnel tracking: ❌ No service records PageView/ConversionEvent data, so funnel metrics are absent.
+## AI Module — ❌
+- The repo lacks any OpenAI/GPT dependency (`package.json` contains no AI SDK) and there are no helpers under `lib/` or `app/api` that generate landing copy, marketing ideas, or email drafts.
 
-## 11. SUPERADMIN
-- Access gating: 🟡 SUPERADMIN-only middleware/layouts exist, yet `app/(superadmin)/home/page.tsx` is just a static placeholder without tenant lists, revenue charts, suspension toggles, or impersonation.
+## Security — 🟡
+- ✅ Auth cookies are HttpOnly (see `lib/auth/cookies.ts`), tenant APIs must pass `withTenantRoute` (`lib/tenants/index.ts`), and marketing consents store IP + user-agent in `lib/contact/consent.ts`, so core data isolation works.
+- ⚠️ Critical safeguards remain missing: no Supabase Auth integration, no CAPTCHA or rate limiting on public endpoints like `app/api/contact/*` or `app/api/auth/register-tenant/route.ts`, consent templates are unused, and there is no GDPR delete/audit tooling.
 
-## 12. AI MODULE
-- AI-generated content: ❌ No OpenAI SDK or AI helper functions exist for landing pages, events, or emails.
-
-## 13. PERFORMANCE & SCALING GUIDELINES
-- Tenant filtering: ✅ Implemented APIs call `withTenantRoute`, ensuring Prisma queries filter by `tenantId` (`app/api/events/*.ts`, `app/api/dashboard/summary/route.ts`).
-- Indexes: 🟡 `prisma/schema.prisma` defines some `tenantId` and composite indexes, but not the full set from the spec (e.g., no `tenantId + status` on B2B tables yet).
-- Pagination/data loading: ❌ `app/(tenant)/dashboard/page.tsx` and `app/(tenant)/participants/page.tsx` call `fetchTenantApi` to load entire datasets without pagination, caching, or streaming.
-- Expensive operations isolation: 🟡 Stripe webhooks run asynchronously, but other heavy work (analytics, receipts, future email/PDF generation) still executes inline with user requests and no queue.
-- Landing pages (SSG/ISR): ❌ Public event pages are rendered per request; there is no publish-triggered ISR/SSG or CDN revalidation pathway.
-- File & image handling: ❌ No Supabase Storage integration or upload endpoints exist; assets are limited to static styles.
-
-## 14. SECURITY GUIDELINES
-- Tenant isolation: ✅ `middleware.ts` plus `withTenantRoute` ensure protected routes always resolve a session and filter queries by `tenantId`.
-- Authentication/authorization: 🟡 Custom sessions gate SUPERADMIN vs tenant areas, but there is no Supabase Auth, no fine-grained role checks beyond nav highlights, and no impersonation safeguards.
-- Input validation: ✅ Zod schemas wrap the major POST/PATCH endpoints (auth, events, participant registration, public registration).
-- Sensitive data handling: 🟡 Participants/B2B data is stored but there are no anonymization routines, GDPR delete tooling, or audit logs; sensitive fields are returned directly to tenant UIs.
-- Rate limiting & CAPTCHA: ❌ Auth and public registration endpoints have no rate limiting, CAPTCHA, or throttling.
-- GDPR consents & templates: ❌ Prisma models exist but no flows collect consent snapshots or lock content versions.
-- Email security: 🟡 Email sending isn’t implemented yet—so no secrets leak—but the secure invoice/receipt delivery flows from the spec are also missing.
-
-
-
-
-
+## Performance — 🟡
+- ✅ Server logic consistently filters by tenant (`withTenantRoute` + Prisma filters in `app/api/events/route.ts`, `app/api/dashboard/summary/route.ts`), and `prisma/schema.prisma` defines baseline indexes on `tenantId`.
+- ⚠️ Required optimizations are absent: `app/(tenant)/participants/page.tsx`/`app/(tenant)/dashboard/page.tsx` fetch entire datasets without pagination, public landings (`app/(public)/[tenantSlug]/go/[landingSlug]/page.tsx`) are fully dynamic instead of ISR/SSG, and there is no background job/queue for heavy work (emails, PDFs, analytics) as the spec mandates.
