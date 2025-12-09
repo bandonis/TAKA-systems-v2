@@ -238,15 +238,17 @@ function renderLandingBlock({
 }
 
 function HeroBlock({ content, tenantName, landingTitle }: { content: BlockContent; tenantName: string; landingTitle: string }) {
+  const eyebrow = safeString(content.eyebrow, tenantName);
   const heading = safeString(content.heading, landingTitle);
   const subheading = safeString(content.subheading);
   const ctaLabel = safeString(content.ctaLabel, 'Get in touch');
   const ctaHref = safeString(content.ctaHref, '#contact');
   const secondaryCtaLabel = safeString(content.secondaryCtaLabel, 'Contact us');
+  const secondaryCtaHref = safeString(content.secondaryCtaHref, '#contact');
   const backgroundSource = safeString(content.backgroundImage) || safeString(content.imageUrl);
 
   return (
-    <div className="relative isolate overflow-hidden rounded-[40px] border border-white/10 shadow-2xl">
+    <div className="relative isolate min-h-[80vh] overflow-hidden rounded-[48px] border border-white/10 shadow-2xl">
       {backgroundSource ? (
         <img
           src={backgroundSource}
@@ -256,25 +258,31 @@ function HeroBlock({ content, tenantName, landingTitle }: { content: BlockConten
       ) : (
         <div className="absolute inset-0 bg-gradient-to-br from-emerald-900 via-emerald-800 to-emerald-700" aria-hidden />
       )}
-      <div className="absolute inset-0 bg-gradient-to-b from-black/70 via-emerald-950/60 to-slate-950/70" />
-      <div className="relative z-10 px-6 py-20 text-center sm:px-10 sm:py-28">
-        <div className="mx-auto flex max-w-3xl flex-col items-center gap-6">
-          <p className="text-xs uppercase tracking-[0.5em] text-emerald-200/90">{tenantName}</p>
+      <div className="absolute inset-0 bg-gradient-to-b from-black/80 via-black/60 to-slate-950/80" />
+      <div className="relative z-10 flex min-h-[80vh] items-center justify-center px-4 py-20 text-center sm:px-8">
+        <div className="mx-auto flex max-w-4xl flex-col items-center gap-6 text-white">
+          <p className="text-xs tracking-[0.5em] text-emerald-200/90 sm:text-sm">{eyebrow}</p>
           <div className="space-y-4">
-            <h2 className="text-4xl font-semibold leading-tight tracking-tight text-white sm:text-5xl">{heading}</h2>
-            {subheading ? <p className="text-base text-emerald-100/80 sm:text-lg">{subheading}</p> : null}
+            <h2 className="font-display text-4xl font-black uppercase leading-tight tracking-tight sm:text-5xl md:text-6xl">
+              {heading}
+            </h2>
+            {subheading ? <p className="text-base text-white/80 sm:text-lg md:text-xl">{subheading}</p> : null}
           </div>
-          <div className="flex flex-wrap justify-center gap-3">
-            <Button asChild size="lg" className="rounded-full bg-white text-emerald-900 hover:bg-white/90">
+          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:justify-center">
+            <Button
+              asChild
+              size="lg"
+              className="rounded-full bg-secondary px-8 py-3 text-sm font-semibold uppercase tracking-wide text-white hover:bg-secondary/90"
+            >
               <a href={ctaHref}>{ctaLabel}</a>
             </Button>
             <Button
-              variant="outline"
+              variant="ghost"
               size="lg"
-              className="rounded-full border-white/60 text-white hover:bg-white/10"
+              className="rounded-full border border-white/40 bg-white/5 px-8 py-3 text-sm font-semibold uppercase tracking-wide text-white hover:bg-white/10"
               asChild
             >
-              <a href="#contact">{secondaryCtaLabel}</a>
+              <a href={secondaryCtaHref}>{secondaryCtaLabel}</a>
             </Button>
           </div>
         </div>
@@ -353,8 +361,16 @@ function GalleryBlock({ content }: { content: BlockContent }) {
 function TestimonialsBlock({ content }: { content: BlockContent }) {
   const items = Array.isArray(content.items)
     ? content.items
-        .map((item) => (isRecord(item) ? { author: safeString(item.author, 'Anonymous'), text: safeString(item.text) } : null))
-        .filter((item): item is { author: string; text: string } => !!item && !!item.text)
+        .map((item) =>
+          isRecord(item)
+            ? {
+                author: safeString(item.author, 'Anonymous'),
+                text: safeString(item.text),
+                role: safeString(item.role)
+              }
+            : null
+        )
+        .filter((item): item is { author: string; text: string; role: string } => !!item && !!item.text)
     : [];
 
   if (!items.length) {
@@ -362,14 +378,17 @@ function TestimonialsBlock({ content }: { content: BlockContent }) {
   }
 
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
       {items.map((item, idx) => (
         <blockquote
           key={`${item.author}-${idx}`}
-          className="rounded-2xl border border-border/60 bg-background/70 p-5 shadow-sm"
+          className="flex h-full flex-col justify-between rounded-3xl border border-white/10 bg-white/5 p-8 text-white shadow-xl backdrop-blur"
         >
-          <p className="text-base font-medium text-foreground">&ldquo;{item.text}&rdquo;</p>
-          <p className="mt-3 text-sm text-muted-foreground">— {item.author}</p>
+          <p className="text-lg leading-relaxed text-white/80">&ldquo;{item.text}&rdquo;</p>
+          <footer className="mt-6 space-y-1 text-white/80">
+            <p className="text-sm font-semibold uppercase tracking-wide text-white">{item.author}</p>
+            {item.role ? <p className="text-xs text-white/60">{item.role}</p> : null}
+          </footer>
         </blockquote>
       ))}
     </div>
@@ -407,14 +426,48 @@ function FaqBlock({ content }: { content: BlockContent }) {
 }
 
 function EventHighlightBlock({ content }: { content: BlockContent }) {
-  const title = safeString(content.title, 'Event highlight');
-  const body = safeString(content.body, 'More details coming soon.');
+  const fallbackCard = {
+    title: safeString(content.title, 'Journey highlight'),
+    body: safeString(content.body, 'More details coming soon.'),
+    detail: safeString((content as Record<string, unknown>).detail)
+  };
+
+  const cards =
+    Array.isArray(content.items) && content.items.length > 0
+      ? content.items
+          .map((item) => {
+            if (!isRecord(item)) {
+              return null;
+            }
+            const title = safeString(item.title);
+            const body = safeString(item.body);
+            const detail = safeString(item.detail);
+            if (!title && !body) {
+              return null;
+            }
+            return {
+              title: title || fallbackCard.title,
+              body: body || fallbackCard.body,
+              detail
+            };
+          })
+          .filter((card): card is { title: string; body: string; detail: string } => Boolean(card))
+      : [fallbackCard];
 
   return (
-    <div className="space-y-3 rounded-3xl border border-border/60 bg-gradient-to-br from-emerald-50 to-white p-6 shadow-lg">
-      <p className="text-xs uppercase tracking-[0.4em] text-emerald-600">Highlight</p>
-      <h3 className="text-2xl font-semibold text-slate-900">{title}</h3>
-      <p className="text-base text-slate-600">{body}</p>
+    <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      {cards.map((card, index) => (
+        <article
+          key={`${card.title}-${index}`}
+          className="rounded-3xl border border-white/10 bg-white/5 p-8 text-white shadow-xl backdrop-blur"
+        >
+          {card.detail ? (
+            <p className="text-xs uppercase tracking-[0.3em] text-secondary/80">{card.detail}</p>
+          ) : null}
+          <h3 className="mt-4 text-2xl font-black uppercase tracking-wide">{card.title}</h3>
+          <p className="mt-4 text-base text-white/80">{card.body}</p>
+        </article>
+      ))}
     </div>
   );
 }
