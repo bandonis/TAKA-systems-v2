@@ -248,7 +248,7 @@ function HeroBlock({ content, tenantName, landingTitle }: { content: BlockConten
   const backgroundSource = safeString(content.backgroundImage) || safeString(content.imageUrl);
 
   return (
-    <div className="relative isolate min-h-[80vh] overflow-hidden rounded-[48px] border border-white/10 shadow-2xl">
+    <div className="relative isolate min-h-[80vh] w-screen max-w-none -translate-x-1/2 overflow-hidden rounded-[48px] border border-white/10 shadow-2xl left-1/2">
       {backgroundSource ? (
         <img
           src={backgroundSource}
